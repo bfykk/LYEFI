@@ -1,0 +1,37 @@
+# 上游同步保护清单
+# 上游（JeoJay127/RapidEFI-Tool）的任何改动都不会覆盖这里列出的文件/目录。
+# 规则：一行一个路径；以 / 结尾表示整段目录（前缀匹配）。
+# 修改本清单后无需改脚本，下次同步即生效。
+
+# 品牌与工程标识
+lib/utils/constant.dart
+pubspec.yaml
+README.md
+linux/CMakeLists.txt
+windows/CMakeLists.txt
+windows/runner/main.cpp
+windows/runner/Runner.rc
+macos/Runner/Configs/AppInfo.xcconfig
+ios/Runner/Info.plist
+android/app/src/main/AndroidManifest.xml
+web/manifest.json
+
+# 自有功能：界面入口、启动密码、窗口按钮、关于页精简
+lib/application/app.dart
+lib/main.dart
+lib/pages/about/about_page.dart
+lib/pages/settings/setting_page.dart
+lib/pages/process_page.dart
+lib/pages/history/history_page.dart
+lib/pages/hardware/hardware_page_controller.dart
+lib/pages/manual/widgets/graphics/edid_page.dart
+lib/utils/file_util.dart
+lib/utils/ssdttool/table.dart
+lib/utils/update/repo_config.dart
+lib/pages/lock/
+lib/utils/lock/
+lib/widgets/window_buttons.dart
+
+# CI 与同步工具自身
+.github/
+tool/

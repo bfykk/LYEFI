@@ -1,0 +1,98 @@
+name: Upstream Sync
+
+# 上游有提交就自动跟：只同步保护清单以外的文件，结果以 Pull Request 形式提交审查。
+on:
+  schedule:
+    - cron: '0 */6 * * *'   # 每 6 小时检查一次
+  workflow_dispatch:        # 也可手动触发
+
+permissions:
+  contents: write
+  pull-requests: write
+
+concurrency:
+  group: upstream-sync
+  cancel-in-progress: true
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+
+      - name: Fetch upstream
+        run: |
+          git config --global user.name "upstream-sync[bot]"
+          git config --global user.email "upstream-sync@users.noreply.github.com"
+          git remote add upstream https://github.com/JeoJay127/RapidEFI-Tool.git 2>/dev/null || true
+          git fetch --depth=1 upstream main
+
+      - name: Apply upstream changes (protected files skipped)
+        id: apply
+        run: |
+          bash tool/upstream_sync.sh | tee /tmp/sync_out.txt
+          {
+            echo "### 上游同步结果"
+            echo '```'
+            cat /tmp/sync_out.txt
+            echo '```'
+            if [ -s /tmp/upstream_sync_report.txt ]; then
+              echo ""
+              echo "**改动明细**"
+              echo '```'
+              cat /tmp/upstream_sync_report.txt
+              echo '```'
+              echo ""
+              echo "受保护文件（本仓库自有改动）已全部跳过，列表见 \`.github/upstream-sync-protected.txt\`。"
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"
+          if [ -n "$(git status --porcelain)" ]; then
+            echo "changed=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "changed=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Push sync branch
+        if: steps.apply.outputs.changed == 'true'
+        run: |
+          SHA=$(git rev-parse --short upstream/main)
+          git checkout -B upstream-sync
+          git add -A
+          git commit -q -m "sync: 跟随上游 ${SHA}（自有改动文件已跳过）"
+          git push -f origin upstream-sync
+
+      - name: Open or update pull request
+        if: steps.apply.outputs.changed == 'true'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          SHA=$(git rev-parse --short upstream/main)
+          {
+            echo "自动同步上游 \`JeoJay127/RapidEFI-Tool\` 的最新提交（\`${SHA}\`）。"
+            echo ""
+            echo "只改了 \`.github/upstream-sync-protected.txt\` 以外的文件；你改过的品牌、启动密码、窗口按钮、关于页、CI 等一律未动。"
+            echo ""
+            echo "<details><summary>改动明细</summary>"
+            echo ""
+            echo '```'
+            cat /tmp/upstream_sync_report.txt
+            echo '```'
+            echo ""
+            echo "</details>"
+            echo ""
+            echo "合并前建议本地跑一次 \`flutter analyze\`，确认上游改动与自有改动没有 API 冲突。"
+          } > /tmp/pr_body.md
+          if gh pr list --head upstream-sync --json number -q '.[0].number' 2>/dev/null | grep -q '[0-9]'; then
+            echo "PR 已存在，分支已更新，PR 内容会自动刷新"
+          else
+            gh pr create --head upstream-sync --base main \
+              --title "同步上游 ${SHA}" \
+              --body-file /tmp/pr_body.md
+          fi
+
+      - name: Summary when nothing changed
+        if: steps.apply.outputs.changed == 'false'
+        run: echo "上游没有需要同步的新改动（或全部落在保护清单内）。"
