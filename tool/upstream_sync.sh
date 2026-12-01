@@ -8,7 +8,9 @@ REPORT="/tmp/upstream_sync_report.txt"
 : > "$REPORT"
 
 [ -f "$PROTECTED_FILE" ] || { echo "::error::缺少 $PROTECTED_FILE"; exit 1; }
-git rev-parse --verify -q upstream/main >/dev/null || { echo "::error::缺少 upstream/main，请先 fetch"; exit 1; }
+# 默认跟 upstream/main；也可用 UPSTREAM_REF 指定某个提交（上游 force-push 后的悬空提交按 SHA 抓）
+BASE="${UPSTREAM_REF:-upstream/main}"
+git rev-parse --verify -q "$BASE" >/dev/null || { echo "::error::缺少 $BASE，请先 fetch"; exit 1; }
 
 PATTERNS="$(grep -v '^#' "$PROTECTED_FILE" | sed '/^[[:space:]]*$/d' | sed 's/[[:space:]]*$//')"
 
@@ -21,19 +23,19 @@ is_protected() {
   return 1
 }
 
-UPSTREAM_SHA="$(git rev-parse --short upstream/main)"
+UPSTREAM_SHA="$(git rev-parse --short "$BASE")"
 echo "上游基准: $UPSTREAM_SHA"
 
-git -c core.quotepath=false ls-tree -r --name-only upstream/main > /tmp/upstream_files.txt
+git -c core.quotepath=false ls-tree -r --name-only "$BASE" > /tmp/upstream_files.txt
 
 skipped=0
 while IFS= read -r p; do
   if is_protected "$p"; then skipped=$((skipped+1)); continue; fi
   if ! git cat-file -e "HEAD:$p" 2>/dev/null; then
-    git checkout upstream/main -- "$p"
+    git checkout "$BASE" -- "$p"
     echo "新增  $p" >> "$REPORT"
-  elif [ "$(git rev-parse "HEAD:$p")" != "$(git rev-parse "upstream/main:$p")" ]; then
-    git checkout upstream/main -- "$p"
+  elif [ "$(git rev-parse "HEAD:$p")" != "$(git rev-parse "$BASE:$p")" ]; then
+    git checkout "$BASE" -- "$p"
     echo "更新  $p" >> "$REPORT"
   fi
 done < /tmp/upstream_files.txt

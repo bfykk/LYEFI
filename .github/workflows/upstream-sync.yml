@@ -5,6 +5,11 @@ on:
   schedule:
     - cron: '0 */6 * * *'   # 每 6 小时检查一次
   workflow_dispatch:        # 也可手动触发
+    inputs:
+      ref:
+        description: '上游提交 SHA 或分支（留空则跟 main）'
+        required: false
+        default: ''
 
 permissions:
   contents: write
@@ -29,6 +34,11 @@ jobs:
           git config --global user.email "upstream-sync@users.noreply.github.com"
           git remote add upstream https://github.com/JeoJay127/RapidEFI-Tool.git 2>/dev/null || true
           git fetch --depth=1 upstream main
+          REF="${{ inputs.ref }}"
+          if [ -n "$REF" ]; then
+            git fetch --depth=1 upstream "$REF"
+            git update-ref refs/remotes/upstream/main FETCH_HEAD
+          fi
 
       - name: Apply upstream changes (protected files skipped)
         id: apply
@@ -71,9 +81,9 @@ jobs:
         run: |
           SHA=$(git rev-parse --short upstream/main)
           {
-            echo "自动同步上游 \`JeoJay127/RapidEFI-Tool\` 的最新提交（\`${SHA}\`）。"
+            echo "自动同步上游 \`JeoJay127/RapidEFI-Tool\` 的提交（\`${SHA}\`）。"
             echo ""
-            echo "只改了 \`.github/upstream-sync-protected.txt\` 以外的文件；你改过的品牌、启动密码、窗口按钮、关于页、CI 等一律未动。"
+            echo "只改了 \`.github/upstream-sync-protected.txt\` 以外的文件；品牌、启动密码、窗口按钮、关于页、CI 等自有改动一律未动。"
             echo ""
             echo "<details><summary>改动明细</summary>"
             echo ""
